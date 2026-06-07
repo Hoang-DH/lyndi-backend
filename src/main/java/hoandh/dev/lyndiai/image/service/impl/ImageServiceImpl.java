@@ -30,6 +30,8 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -49,6 +51,14 @@ public class ImageServiceImpl implements ImageService {
     @Override
     @Transactional
     public byte[] processImage(UUID clientId, MultipartFile file, String prompt) {
+        // Check rate limit: 2 requests per 24 hours
+        Instant oneDayAgo = Instant.now().minus(24, ChronoUnit.HOURS);
+        long processedCount = repository.countByClientIdAndCreatedAtAfter(clientId, oneDayAgo);
+        if (processedCount >= 2) {
+            throw new AppException(HttpStatus.PAYMENT_REQUIRED,
+                    "Exceeded free credit limit of 2 image processing calls per day. Please subscribe to get more credits.");
+        }
+
         if (file.isEmpty()) {
             throw new AppException(HttpStatus.BAD_REQUEST, "File is empty");
         }
